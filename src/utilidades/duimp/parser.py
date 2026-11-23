@@ -41,7 +41,8 @@ KNOWN_LABELS = {
     "Indicação de importação para terceiros:", "Dados do Produto",
     "Código do produto: Versão:", "Fabricante / Produtor",
     "País de origem: Número de Identificação (CPF/CNPJ/TIN):",
-    "Código do Fabricante/Produtor: Versão:",
+    "Código do Fabricante/Produtor: Versão:", "Código do Fabricante/Produtor:",
+    "País de origem:",
     "Relação entre exportador e fabricante/produtor: Vinculação entre comprador e vendedor:",
     "País de aquisição: Número de identificação (TIN):",
     "Código do Exportador Estrangeiro: Versão:",
@@ -71,7 +72,11 @@ def _find_value(text: str, label: str, multiline: bool = False, max_linhas: int 
             j = i + 1
             while j < len(linhas) and not linhas[j].strip():
                 j += 1
-            return linhas[j].strip() if j < len(linhas) else None
+            valor = linhas[j].strip() if j < len(linhas) else None
+            # Campo vazio: a linha seguinte já é o próximo rótulo, não um valor.
+            if valor in KNOWN_LABELS:
+                return None
+            return valor
         partes = []
         j = i + 1
         while j < len(linhas):
@@ -107,9 +112,12 @@ def _parse_item(numero_item: int, texto: str) -> dict:
         # Nem todo item traz o campo "Part number" — o código do produto
         # também está na linha "Código do produto: Versão:", no formato
         # "<nº> - <CÓDIGO> - <descrição truncada>" (ex.: "47 - MP0000449 - CAT...").
+        # O hífen entre código e descrição pode ter espaços ("MP0000449 - CAT…")
+        # ou não ("MS0000004-LIXA DE POLIMENTO…").
         v = _find_value(texto, "Código do produto: Versão:")
         if v:
-            m = re.match(r"^\d+\s+-\s+(\S+)\s+-\s+", v)
+            m = (re.match(r"^\d+\s+-\s+(\S+)\s+-\s+", v)
+                 or re.match(r"^\d+\s+-\s+([A-Za-z]+\d+)\s*-", v))
             if m:
                 d["part_number"] = m.group(1)
     d["fabricante_legal"] = _find_value(texto, "Fabricante Legal")
@@ -119,7 +127,10 @@ def _parse_item(numero_item: int, texto: str) -> dict:
         # ausente, usa o nome já disponível em "Código do
         # Fabricante/Produtor: Versão:" (mesmo padrão do "Código do
         # Exportador Estrangeiro", abaixo).
-        v = _find_value(texto, "Código do Fabricante/Produtor: Versão:")
+        # Itens sem bloco ANVISA trazem só "Código do Fabricante/Produtor:"
+        # (sem "Versão:"), muitas vezes com o valor "Desconhecido".
+        v = (_find_value(texto, "Código do Fabricante/Produtor: Versão:")
+             or _find_value(texto, "Código do Fabricante/Produtor:"))
         if v:
             m = re.match(r"^(\S+) - (.+?)\s+\d+(?:\.\d+)?$", v)
             d["fabricante_legal"] = m.group(2) if m else v
@@ -129,6 +140,14 @@ def _parse_item(numero_item: int, texto: str) -> dict:
         # Quando a descrição complementar vem vazia ("-"), usa o
         # "Detalhamento do Produto" (descrição completa do item).
         desc = _find_value(texto, "Detalhamento do Produto:", multiline=True, max_linhas=12)
+    if not desc or desc.strip() in ("-", "—", "–"):
+        # Último recurso: o nome que consta na linha "Código do produto"
+        # ("<nº> - <código>-<nome> <versão>") — sem o nº e a versão.
+        v = _find_value(texto, "Código do produto: Versão:")
+        if v:
+            v = re.sub(r"^\d+\s+-\s+", "", v)
+            v = re.sub(r"\s+\d+$", "", v)
+            desc = v or desc
     d["descricao_complementar"] = html.unescape(desc) if desc else desc
     d["numero_lote"] = _find_value(texto, "Número do Lote")
     d["data_fabricacao"] = _find_value(texto, "Data de fabricação do bem/produto Anvisa")
@@ -138,7 +157,8 @@ def _parse_item(numero_item: int, texto: str) -> dict:
     d["dispositivo_recondicionado"] = _find_value(texto, "Dispositivo médico recondicionado")
     d["prazo_validade"] = _find_value(texto, "Prazo de validade")
 
-    v = _find_value(texto, "País de origem: Número de Identificação (CPF/CNPJ/TIN):")
+    v = (_find_value(texto, "País de origem: Número de Identificação (CPF/CNPJ/TIN):")
+         or _find_value(texto, "País de origem:"))
     if v:
         m = re.match(r"^(.*? - [A-Z]{2})\s+(\S+)$", v)
         d["pais_origem"] = m.group(1) if m else v
