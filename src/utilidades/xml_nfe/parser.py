@@ -4,6 +4,9 @@ cabeçalho usados na conferência fiscal: data de emissão, CNPJ/CPF do
 emitente e do destinatário, CFOP(s), valor total da nota, base de cálculo e
 valor do ICMS (totais da nota, grupo <ICMSTot>).
 
+Reforma tributária: lê também o IBS e a CBS — totais da nota (<IBSCBSTot>) e,
+por item, NCM, CST, cClassTrib, base de cálculo, alíquota e valor.
+
 O CFOP é informado por item; quando a nota tem itens com CFOPs diferentes,
 todos aparecem (sem repetição, na ordem em que surgem), separados por " / ".
 """
@@ -76,10 +79,49 @@ def extrair(conteudo_xml: bytes, nome_arquivo: str) -> dict:
     tot = inf.find("nfe:total/nfe:ICMSTot", NS)
 
     cfops: list[str] = []
+    itens_reforma: list[dict] = []
     for det in inf.findall("nfe:det", NS):
         cfop = _t(det, "nfe:prod/nfe:CFOP")
         if cfop and cfop not in cfops:
             cfops.append(cfop)
+
+        # Reforma tributária: IBS/CBS por item (<imposto><IBSCBS>). Notas
+        # emitidas antes da reforma (ou de emitentes dispensados) não trazem o grupo.
+        ibscbs = det.find("nfe:imposto/nfe:IBSCBS", NS)
+        if ibscbs is not None:
+            g = "nfe:gIBSCBS/"
+            itens_reforma.append({
+                "arquivo": nome_arquivo,
+                "numero_nf": _t(ide, "nfe:nNF"),
+                "item": det.get("nItem"),
+                "codigo_produto": _t(det, "nfe:prod/nfe:cProd"),
+                "produto": _t(det, "nfe:prod/nfe:xProd"),
+                "ncm": _t(det, "nfe:prod/nfe:NCM"),
+                "cst": _t(ibscbs, "nfe:CST"),
+                "cclasstrib": _t(ibscbs, "nfe:cClassTrib"),
+                "base_calculo": _f(ibscbs, g + "nfe:vBC"),
+                "aliq_cbs": _f(ibscbs, g + "nfe:gCBS/nfe:pCBS"),
+                "valor_cbs": _f(ibscbs, g + "nfe:gCBS/nfe:vCBS"),
+                "aliq_ibs_uf": _f(ibscbs, g + "nfe:gIBSUF/nfe:pIBSUF"),
+                "valor_ibs_uf": _f(ibscbs, g + "nfe:gIBSUF/nfe:vIBSUF"),
+                "aliq_ibs_mun": _f(ibscbs, g + "nfe:gIBSMun/nfe:pIBSMun"),
+                "valor_ibs_mun": _f(ibscbs, g + "nfe:gIBSMun/nfe:vIBSMun"),
+                "valor_ibs": _f(ibscbs, g + "nfe:vIBS"),
+            })
+
+    # Totais da nota para IBS/CBS (<total><IBSCBSTot>); se o grupo não existir,
+    # soma os itens.
+    tot_rt = inf.find("nfe:total/nfe:IBSCBSTot", NS)
+    if tot_rt is not None:
+        base_rt = _f(tot_rt, "nfe:vBCIBSCBS")
+        valor_ibs = _f(tot_rt, "nfe:gIBS/nfe:vIBS")
+        valor_cbs = _f(tot_rt, "nfe:gCBS/nfe:vCBS")
+    elif itens_reforma:
+        base_rt = round(sum(i["base_calculo"] or 0.0 for i in itens_reforma), 2)
+        valor_ibs = round(sum(i["valor_ibs"] or 0.0 for i in itens_reforma), 2)
+        valor_cbs = round(sum(i["valor_cbs"] or 0.0 for i in itens_reforma), 2)
+    else:
+        base_rt = valor_ibs = valor_cbs = None
 
     r = {
         "arquivo": nome_arquivo,
@@ -91,6 +133,10 @@ def extrair(conteudo_xml: bytes, nome_arquivo: str) -> dict:
         "valor_total_nota": _f(tot, "nfe:vNF"),
         "base_calculo_icms": _f(tot, "nfe:vBC"),
         "valor_icms": _f(tot, "nfe:vICMS"),
+        "base_calculo_ibscbs": base_rt,
+        "valor_ibs": valor_ibs,
+        "valor_cbs": valor_cbs,
+        "itens_reforma": itens_reforma,
     }
 
     avisos = []

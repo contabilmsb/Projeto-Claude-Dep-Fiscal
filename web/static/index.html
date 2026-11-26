@@ -1472,6 +1472,9 @@ body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: v
           emitente e do destinatário, o CFOP, o valor total da nota, a base de cálculo do ICMS e o
           valor do ICMS (totais da nota), e gera uma planilha consolidada — uma linha por NF-e.
           Quando a nota tem itens com CFOPs diferentes, todos aparecem na mesma célula.
+          Reforma tributária: lê também o IBS e a CBS — base de cálculo e valores totais da nota
+          e, na aba "IBS e CBS (Itens)", por item: NCM, CST, cClassTrib, base de cálculo,
+          alíquota e valor de cada imposto.
         </p>
         <div class="form-group">
           <label>Arquivos XML (um ou mais) *</label>
@@ -4044,6 +4047,8 @@ async function utXmlNfeProcessar() {
     const qtd = res.headers.get('X-XmlNfe-Qtd-Itens') || '0';
     const valorTotal = parseFloat(res.headers.get('X-XmlNfe-Valor-Total') || '0');
     const valorIcms = parseFloat(res.headers.get('X-XmlNfe-Valor-Icms') || '0');
+    const valorIbs = parseFloat(res.headers.get('X-XmlNfe-Valor-Ibs') || '0');
+    const valorCbs = parseFloat(res.headers.get('X-XmlNfe-Valor-Cbs') || '0');
     const qtdAvisos = parseInt(res.headers.get('X-XmlNfe-Qtd-Avisos') || '0', 10);
 
     const blob = await res.blob();
@@ -4070,6 +4075,14 @@ async function utXmlNfeProcessar() {
       <div class="card accent-red">
         <div class="card-label">Valor ICMS</div>
         <div class="card-value">${brl(valorIcms)}</div>
+      </div>
+      <div class="card accent-red">
+        <div class="card-label">Valor IBS</div>
+        <div class="card-value">${brl(valorIbs)}</div>
+      </div>
+      <div class="card accent-red">
+        <div class="card-label">Valor CBS</div>
+        <div class="card-value">${brl(valorCbs)}</div>
       </div>
       ${qtdAvisos > 0 ? `
         <div class="alert-box warn">

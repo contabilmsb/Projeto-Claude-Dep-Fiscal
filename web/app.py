@@ -1111,6 +1111,8 @@ async def utilidades_xml_nfe_processar(arquivos: list[UploadFile] = File(...)):
                 "X-XmlNfe-Qtd-Itens": str(len(linhas)),
                 "X-XmlNfe-Valor-Total": f"{sum(l.get('valor_total_nota') or 0.0 for l in linhas):.2f}",
                 "X-XmlNfe-Valor-Icms": f"{sum(l.get('valor_icms') or 0.0 for l in linhas):.2f}",
+                "X-XmlNfe-Valor-Ibs": f"{sum(l.get('valor_ibs') or 0.0 for l in linhas):.2f}",
+                "X-XmlNfe-Valor-Cbs": f"{sum(l.get('valor_cbs') or 0.0 for l in linhas):.2f}",
                 "X-XmlNfe-Qtd-Avisos": str(len(avisos)),
             },
         )
